@@ -1,5 +1,14 @@
 import request from '@/utils/request'
 
+// 按父级获取地区，用于赛事表单三级联动
+export function getcity(data: any) {
+  return request({
+    url: '/admin/getcitylist',
+    method: 'post',
+    data,
+  })
+}
+
 // 地区列表
 export function getlist(data: any) {
   return request({

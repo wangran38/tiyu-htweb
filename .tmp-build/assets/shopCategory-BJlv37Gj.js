@@ -1,0 +1,1 @@
+import{n as e}from"./index-IBi4I-20.js";function t(t){return e({url:`/admin/getshopcategorylist`,method:`post`,data:t})}function n(t){return e({url:`/admin/addshopcategory`,method:`post`,data:t})}function r(t){return e({url:`/admin/editshopcategory`,method:`post`,data:t})}function i(t){return e({url:`/admin/delshopcategory`,method:`post`,data:t})}export{t as i,i as n,r,n as t};

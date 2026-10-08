@@ -3,9 +3,9 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
 import { getToken } from '@/utils/auth'
 
-// 创建 axios 实例。baseURL 留空 → 请求走相对路径，由 Vite dev 代理到 tiyu 后端
+// 所有接口统一请求后端服务，生产环境可通过 VITE_APP_BASE_API 覆盖
 const service = axios.create({
-  baseURL: import.meta.env.VITE_APP_BASE_API || '',
+  baseURL: import.meta.env.VITE_APP_BASE_API || 'http://localhost:8081',
   timeout: 10000,
 })
 
@@ -43,6 +43,14 @@ service.interceptors.response.use(
     return res
   },
   (error) => {
+    // 后端 JWT 鉴权失败（HTTP 401）：清除本地登录态，回到登录页
+    if (error.response?.status === 401) {
+      const userStore = useUserStore()
+      userStore.resetToken()
+      ElMessage({ message: '登录已过期，请重新登录', type: 'error', duration: 3 * 1000 })
+      location.reload() // 无 token 时路由守卫会重定向到 /login
+      return Promise.reject(error)
+    }
     ElMessage({ message: error.message, type: 'error', duration: 5 * 1000 })
     return Promise.reject(error)
   },

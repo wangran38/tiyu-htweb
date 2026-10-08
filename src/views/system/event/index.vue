@@ -99,6 +99,18 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item label="所在地区">
+          <el-cascader
+            v-model="cityPath"
+            :options="cityOptions"
+            :props="cityCascaderProps"
+            clearable
+            filterable
+            placeholder="请选择省/市/县镇"
+            style="width: 100%"
+            @change="handleCityChange"
+          />
+        </el-form-item>
         <el-row :gutter="16">
           <el-col :span="12">
             <el-form-item label="活动费用">
@@ -215,7 +227,8 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { getEventList, addEvent, editEvent, delEvent } from '@/api/admin/event'
-import { getMenu as getCategoryApi } from '@/api/admin/sportsCategory'
+import { getcity } from '@/api/admin/city'
+import { getlist as getCategoryApi } from '@/api/admin/sportsCategory'
 import Editor from '@/components/Editor/index.vue'
 
 const list = ref<any[]>([])
@@ -239,6 +252,7 @@ const defaultForm = () => ({
   covers: '[]',
   posters: '[]',
   category_id: 0,
+  city_id: 0,
   registration_from: '',
   registration_to: '',
   start_time: '',
@@ -260,6 +274,15 @@ const defaultForm = () => ({
 })
 
 const form = reactive(defaultForm())
+const cityPath = ref<number[]>([])
+const cityOptions = ref<any[]>([])
+const cityCascaderProps = {
+  lazy: true,
+  emitPath: true,
+  value: 'id',
+  label: 'label',
+  lazyLoad: loadCityOptions,
+}
 
 const rules = {
   title: [{ required: true, message: '请输入活动标题', trigger: 'blur' }]
@@ -293,6 +316,66 @@ const loadCategories = async () => {
   }
 }
 
+async function loadCityOptions(node: any, resolve: (options: any[]) => void) {
+  try {
+    const parentId = node.level === 0 ? 0 : node.value
+    const res = await getcity({ pid: parentId, page: 1, limit: 9999 })
+    const rows = res.data?.listdata || res.data || []
+    resolve(toCityOptions(rows, parentId))
+  } catch {
+    resolve([])
+    ElMessage.error('地区加载失败')
+  }
+}
+
+const toCityOptions = (rows: any[], parentId: number) =>
+  rows
+    .filter((city: any) => Number(city.Pid ?? city.pid) === Number(parentId))
+    .map((city: any) => ({
+      id: city.Id ?? city.id,
+      label: city.name || city.shortname,
+      leaf: Number(city.level ?? city.status) >= 3,
+    }))
+
+const loadCityPath = async (cityId?: number, address = '') => {
+  const res = await getcity({ pid: 0, page: 1, limit: 9999 })
+  const rows = res.data?.listdata || res.data || []
+  const byId = new Map<number, any>(
+    rows.map((city: any) => [Number(city.Id ?? city.id), city]),
+  )
+  if (!cityId && address) {
+    const matches = rows
+      .filter((city: any) => address.includes(city.name || city.shortname))
+      .sort((left: any, right: any) => {
+        const leftLevel = Number(left.level ?? left.status)
+        const rightLevel = Number(right.level ?? right.status)
+        return rightLevel - leftLevel || (right.name || '').length - (left.name || '').length
+      })
+    cityId = matches.length ? Number(matches[0].Id ?? matches[0].id) : undefined
+  }
+  const path: number[] = []
+  let current = cityId ? byId.get(Number(cityId)) : undefined
+  while (current) {
+    const id = Number(current.Id ?? current.id)
+    path.unshift(id)
+    const parentId = Number(current.Pid ?? current.pid)
+    current = parentId ? byId.get(parentId) : undefined
+  }
+
+  const buildTree = (parentId: number): any[] =>
+    toCityOptions(rows, parentId).map((option: any) => ({
+      ...option,
+      children: option.leaf ? undefined : buildTree(option.id),
+    }))
+
+  cityOptions.value = buildTree(0)
+  cityPath.value = path
+}
+
+const handleCityChange = (path: number[] | undefined) => {
+  form.city_id = path?.length ? path[path.length - 1] : 0
+}
+
 const handleFilter = () => {
   listQuery.page = 1
   getList()
@@ -311,13 +394,25 @@ const handleSizeChange = (size: number) => {
 
 const handleAdd = () => {
   Object.assign(form, defaultForm())
+  cityPath.value = []
+  cityOptions.value = []
   formRef.value?.clearValidate()
   dialogVisible.value = true
 }
 
-const handleEdit = (row: any) => {
+const handleEdit = async (row: any) => {
   Object.assign(form, row)
+  cityPath.value = []
+  cityOptions.value = []
   dialogVisible.value = true
+  const cityId = row.city_id ?? row.cityId ?? row.cityid
+  if (cityId || row.address) {
+    try {
+      await loadCityPath(cityId ? Number(cityId) : undefined, row.address || '')
+    } catch {
+      ElMessage.error('地区回显失败')
+    }
+  }
 }
 
 const handleSubmit = async () => {
